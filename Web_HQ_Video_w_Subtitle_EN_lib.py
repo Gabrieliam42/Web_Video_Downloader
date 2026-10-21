@@ -249,7 +249,7 @@ def extract_video_url_playwright(url, output_widget):
     def is_video_url(u):
         try:
             u = u.lower()
-            if re.search(r'\\.(mp4|m4s|m3u8|mpd|webm)(\\?|$)', u):
+            if re.search(r'\.(mp4|m4s|m3u8|mpd|webm)(?:[?#]|$)', u):
                 return True
             if 'googlevideo.com' in u and ('videoplayback' in u or '/api/manifest' in u):
                 return True
@@ -1281,7 +1281,11 @@ def download_video(video_url, output_widget):
         'writesubtitles': True,
         'writeautomaticsub': True,
         'subtitleslangs': ['en'],
-        'convertsubtitles': 'srt',
+        'postprocessors': [{
+            'key': 'FFmpegSubtitlesConvertor',
+            'format': 'srt',
+            'when': 'before_dl',
+        }],
         'sleep_interval': 2,
         'max_sleep_interval': 5,
         'retries': 20,
@@ -1565,7 +1569,7 @@ def download_video(video_url, output_widget):
                                         'has_video': has_video,
                                         'has_audio': has_audio,
                                     }
-                            elif has_audio:
+                            if has_audio:
                                 score = (duration, size)
                                 if best_audio_score is None or score > best_audio_score:
                                     best_audio_score = score
@@ -1598,6 +1602,7 @@ def download_video(video_url, output_widget):
                         import subprocess
                         ffmpeg_cmd = [
                             'ffmpeg', '-i', best_video, '-i', best_audio,
+                            '-map', '0:v:0', '-map', '1:a:0',
                             '-c', 'copy', '-shortest', final_path, '-y'
                         ]
                         result = subprocess.run(ffmpeg_cmd, capture_output=True, text=True)

@@ -249,7 +249,7 @@ def extract_video_url_playwright(url, output_widget):
     def is_video_url(u):
         try:
             u = u.lower()
-            if re.search(r'\\.(mp4|m4s|m3u8|mpd|webm)(\\?|$)', u):
+            if re.search(r'\.(mp4|m4s|m3u8|mpd|webm)(?:[?#]|$)', u):
                 return True
             if 'googlevideo.com' in u and ('videoplayback' in u or '/api/manifest' in u):
                 return True
@@ -1168,11 +1168,31 @@ def download_audio(video_url, output_widget):
         return None
 
     def looks_like_tiny_audio(path):
+        """Reject missing or unplayable audio without a minimum file size."""
         try:
-            size = os.path.getsize(path)
+            import subprocess
+
+            if os.path.getsize(path) <= 0:
+                return True
+            result = subprocess.run(
+                [
+                    'ffprobe', '-v', 'error',
+                    '-show_entries', 'stream=codec_type:format=duration',
+                    '-of', 'json', path,
+                ],
+                capture_output=True, text=True, timeout=30,
+            )
+            if result.returncode != 0:
+                return True
+            metadata = json.loads(result.stdout or '{}')
+            duration = float(metadata.get('format', {}).get('duration') or 0)
+            has_audio = any(
+                stream.get('codec_type') == 'audio'
+                for stream in metadata.get('streams', [])
+            )
+            return not has_audio or duration <= 0
         except Exception:
             return True
-        return size < 300 * 1024
 
     def progress_hook(d):
         if d['status'] == 'downloading':
@@ -1216,6 +1236,10 @@ def download_audio(video_url, output_widget):
         'format': 'bestaudio/best',
         'outtmpl': '%(title).80B [%(id)s].%(ext)s',
         'postprocessors': [{
+            'key': 'FFmpegSubtitlesConvertor',
+            'format': 'srt',
+            'when': 'before_dl',
+        }, {
             'key': 'FFmpegExtractAudio',
             'preferredcodec': 'mp3',
             'preferredquality': '0',
@@ -1223,7 +1247,6 @@ def download_audio(video_url, output_widget):
         'writesubtitles': True,
         'writeautomaticsub': True,
         'subtitleslangs': ['en.*'],
-        'convertsubtitles': 'srt',
         'sleep_interval': 2,
         'max_sleep_interval': 5,
         'retries': 20,
@@ -1280,7 +1303,7 @@ def download_audio(video_url, output_widget):
                 raise Exception("MP3 extraction produced no output file")
             if looks_like_tiny_audio(audio_path):
                 size = os.path.getsize(audio_path)
-                output_widget.insert(tk.END, f"Extracted audio looks too small ({size} bytes). Falling back...\n")
+                output_widget.insert(tk.END, f"Extracted audio is invalid or unreadable ({size} bytes). Falling back...\n")
                 output_widget.see(tk.END)
                 output_widget.update()
                 raise Exception("Extracted audio appears to be placeholder")
@@ -1315,7 +1338,7 @@ def download_audio(video_url, output_widget):
                             raise Exception("MP3 extraction produced no output file")
                         if looks_like_tiny_audio(audio_path):
                             size = os.path.getsize(audio_path)
-                            output_widget.insert(tk.END, f"Extracted audio looks too small ({size} bytes). Falling back...\n")
+                            output_widget.insert(tk.END, f"Extracted audio is invalid or unreadable ({size} bytes). Falling back...\n")
                             output_widget.see(tk.END)
                             output_widget.update()
                             raise Exception("Extracted audio appears to be placeholder")
@@ -1353,7 +1376,7 @@ def download_audio(video_url, output_widget):
                         raise Exception("MP3 extraction produced no output file")
                     if looks_like_tiny_audio(audio_path):
                         size = os.path.getsize(audio_path)
-                        output_widget.insert(tk.END, f"Extracted audio looks too small ({size} bytes). Falling back...\n")
+                        output_widget.insert(tk.END, f"Extracted audio is invalid or unreadable ({size} bytes). Falling back...\n")
                         output_widget.see(tk.END)
                         output_widget.update()
                         raise Exception("Extracted audio appears to be placeholder")
@@ -1515,11 +1538,8 @@ def download_audio(video_url, output_widget):
                             os.remove(path)
 
                     if best_path and os.path.exists(best_path):
-                        fb_min_size = 300 * 1024
-                        fb_min_duration = 2.0
-                        if best_meta:
-                            if best_meta['size'] < fb_min_size and best_meta['duration'] < fb_min_duration:
-                                raise Exception("All candidates appear to be placeholders (very small/short).")
+                        if not best_meta or not best_meta['has_audio'] or best_meta['duration'] <= 0:
+                            raise Exception("All candidates lack a playable audio stream.")
 
                         output_widget.insert(tk.END, "Extracting audio to MP3...\n")
                         output_widget.see(tk.END)
@@ -1532,13 +1552,15 @@ def download_audio(video_url, output_widget):
                         ]
                         result = subprocess.run(ffmpeg_cmd, capture_output=True, text=True)
 
-                        if os.path.exists(best_path):
-                            os.remove(best_path)
-
-                        if result.returncode == 0 and os.path.exists(audio_file):
+                        if result.returncode == 0 and not looks_like_tiny_audio(audio_file):
+                            if os.path.exists(best_path):
+                                os.remove(best_path)
                             print(f"MP3 extraction completed: {audio_file}")
                         else:
-                            raise Exception(f"FFmpeg audio extraction failed: {result.stderr}")
+                            raise Exception(
+                                f"FFmpeg audio extraction failed or produced invalid audio: {result.stderr}\n"
+                                f"Source preserved at: {best_path}"
+                            )
                     else:
                         raise Exception("Playwright candidates produced only tiny/invalid files")
 
