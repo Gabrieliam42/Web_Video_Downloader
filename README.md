@@ -11,7 +11,7 @@
   - It saves the video or audio and subtitle to the current directory
 
 #
-[Download Latest Releases(v1.0.0)](https://github.com/Gabrieliam42/Web_Video_Downloader/releases/tag/1.0.0)
+[Download the Windows release (v1.0.0)](https://github.com/Gabrieliam42/Web_Video_Downloader/releases/tag/1.0.0)
 
 `Web_HQ_Video_w_Subtitle_EN_lib.py` and `Web_HQ_MP3_w_Subtitle_EN_lib.py` use the `yt-dlp` Python library
 #
@@ -29,15 +29,22 @@
 
 
 
-##### Requirements:
+##### Run from source on Windows
 
-- `yt-dlp==2026.3.17`
-- `playwright==1.58.0`
-- `browser-cookie3==0.20.1`
+With Python 3.12 installed, run these commands from the repository folder in PowerShell.
 
-#
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m playwright install --no-remove chromium
+# Choose the video downloader or the MP3 extractor.
+.\.venv\Scripts\python.exe Web_HQ_Video_w_Subtitle_EN_lib.py
+.\.venv\Scripts\python.exe Web_HQ_MP3_w_Subtitle_EN_lib.py
+```
 
-##### The exe packaged versions don't have any requirements, they are already bundled with everything they need.
+Put FFmpeg and ffprobe on PATH for media processing. Install Node.js for YouTube extraction and use a Firefox profile for browser cookies.
+
+Release EXEs bundle their own Python packages. FFmpeg, ffprobe, Node.js, Firefox, and the Chromium revision that matches the bundled Playwright version are separate.
 
 
 
